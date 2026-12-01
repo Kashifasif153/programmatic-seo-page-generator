@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Programmatic SEO Page Generator</title>
+<style>
+  body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; max-width: 960px; margin: 0 auto; padding: 24px; color: #1a1a1a; line-height: 1.5; }
+  h1 { font-size: 1.6rem; } h2 { font-size: 1.15rem; margin-top: 28px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  label { font-weight: 600; display: block; margin-top: 12px; }
+  textarea, input, select { width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 8px; font: inherit; box-sizing: border-box; }
+  textarea { height: 110px; }
+  button { background: #2563eb; color: #fff; border: 0; border-radius: 8px; padding: 10px 18px; font-size: 1rem; cursor: pointer; margin: 16px 8px 0 0; }
+  button.secondary { background: #64748b; }
+  .warn { background: #fef3c7; border-radius: 8px; padding: 12px; margin-top: 16px; }
+  .ok { background: #dcfce7; border-radius: 8px; padding: 12px; margin-top: 16px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 0.9rem; }
+  th, td { border: 1px solid #e2e8f0; padding: 6px 8px; text-align: left; vertical-align: top; }
+  th { background: #f1f5f9; }
+  .long { color: #b91c1c; font-weight: 600; }
+  .note { color: #475569; font-size: 0.95rem; }
+  .scroll { overflow-x: auto; }
+</style>
+</head>
+<body>
+<h1>Programmatic SEO Page Generator</h1>
+<p class="note">Paste one item per line in each box. The generator builds every combination for the pattern you choose, with a URL slug, title, meta description, H1, and primary keyword. Nothing is uploaded anywhere. Use it with the page template in <code>templates/page-template.md</code> — every generated page still needs its own specific content before publishing.</p>
+
+<div class="grid">
+  <div><label>Services (one per line)</label><textarea id="services">CNC Milling
+CNC Turning
+Precision Machining</textarea></div>
+  <div><label>Locations (one per line)</label><textarea id="locations">Texas
+Ohio
+California</textarea></div>
+  <div><label>Industries (one per line, optional)</label><textarea id="industries">Aerospace
+Automotive
+Medical</textarea></div>
+  <div><label>Materials (one per line, optional)</label><textarea id="materials">Aluminum
+Stainless Steel
+Brass</textarea></div>
+</div>
+
+<label>Pattern</label>
+<select id="pattern">
+  <option value="sl">Service × Location</option>
+  <option value="si">Service × Industry</option>
+  <option value="sm">Service × Material</option>
+  <option value="sli">Service × Location × Industry</option>
+  <option value="slm">Service × Location × Material</option>
+</select>
+
+<div class="grid">
+  <div><label>Domain (without https://)</label><input id="domain" value="example.com"></div>
+  <div><label>Brand name</label><input id="brand" value="Example Co"></div>
+</div>
+
+<button onclick="generate()">Generate pages</button>
+<button class="secondary" onclick="downloadCsv()">Download CSV</button>
+<button class="secondary" onclick="copyCsv()">Copy CSV</button>
+
+<div id="summary"></div>
+<div class="scroll"><table id="out" style="display:none">
+  <thead><tr><th>URL</th><th>Primary keyword</th><th>Title</th><th>Meta description</th><th>H1</th></tr></thead>
+  <tbody></tbody>
+</table></div>
+
+<script>
+let rows = [];
+function slug(s){ return s.toLowerCase().trim().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,''); }
+function lines(id){ return document.getElementById(id).value.split('\n').map(s=>s.trim()).filter(Boolean); }
+function generate(){
+  const services = lines('services'), locations = lines('locations'),
+        industries = lines('industries'), materials = lines('materials'),
+        pattern = document.getElementById('pattern').value,
+        domain = document.getElementById('domain').value.trim().replace(/^https?:\/\//,'').replace(/\/$/,''),
+        brand = document.getElementById('brand').value.trim() || 'Brand';
+  if (!services.length) { alert('Add at least one service.'); return; }
+  rows = [];
+  const combos = [];
+  services.forEach(s => {
+    if (pattern === 'sl') locations.forEach(l => combos.push({s, l}));
+    if (pattern === 'si') industries.forEach(i => combos.push({s, i}));
+    if (pattern === 'sm') materials.forEach(m => combos.push({s, m}));
+    if (pattern === 'sli') locations.forEach(l => industries.forEach(i => combos.push({s, l, i})));
+    if (pattern === 'slm') locations.forEach(l => materials.forEach(m => combos.push({s, l, m})));
+  });
+  combos.forEach(c => {
+    const parts = [c.s]; let kw = c.s.toLowerCase();
+    let urlParts = ['services', slug(c.s)];
+    if (c.m) { urlParts.push(slug(c.m)); kw += ' ' + c.m.toLowerCase(); }
+    if (c.i) { urlParts.push('for-' + slug(c.i)); kw += ' for ' + c.i.toLowerCase(); }
+    if (c.l) { urlParts.push(slug(c.l)); kw += ' in ' + c.l.toLowerCase(); }
+    const url = 'https://' + domain + '/' + urlParts.join('-').replace(/-for-/g,'-for-') + '/';
+    // Build a readable URL: /services/<service>-<material>-for-<industry>-in-<location>/
+    const seg = [slug(c.s)];
+    if (c.m) seg.push(slug(c.m));
+    if (c.i) seg.push('for-' + slug(c.i));
+    if (c.l) seg.push('in-' + slug(c.l));
+    const cleanUrl = 'https://' + domain + '/services/' + seg.join('-') + '/';
+    const h1 = [c.s, c.m ? 'in ' + c.m : '', c.i ? 'for ' + c.i : '', c.l ? 'in ' + c.l : ''].filter(Boolean).join(' ');
+    const title = h1 + ' | ' + brand;
+    const meta = brand + ' offers ' + h1.charAt(0).toLowerCase() + h1.slice(1) + '. Precision parts, fast turnaround. Request a quote today.';
+    rows.push({url: cleanUrl, kw, title, meta, h1});
+  });
+  const seen = {}, dups = [];
+  rows.forEach(r => { seen[r.kw] = (seen[r.kw]||0)+1; if (seen[r.kw]===2) dups.push(r.kw); });
+  const longTitles = rows.filter(r => r.title.length > 60).length;
+  const longMetas = rows.filter(r => r.meta.length > 160).length;
+  const sum = document.getElementById('summary');
+  sum.innerHTML = '<div class="' + (rows.length > 500 || dups.length ? 'warn' : 'ok') + '">' +
+    '<strong>' + rows.length + ' pages generated.</strong>' +
+    (rows.length > 500 ? ' That is a lot — launch in batches of 20–50 and check indexation before publishing more.' : ' A good batch size to review before publishing.') +
+    (dups.length ? '<br>Duplicate primary keywords (' + dups.length + '): ' + dups.join('; ') + ' — merge those pages, do not publish both.' : '<br>No duplicate primary keywords.') +
+    (longTitles ? '<br>' + longTitles + ' titles over 60 characters — shorten them.' : '') +
+    (longMetas ? '<br>' + longMetas + ' meta descriptions over 160 characters — shorten them.' : '') +
+    '</div>';
+  const tbody = document.querySelector('#out tbody');
+  tbody.innerHTML = rows.map(r =>
+    '<tr><td>' + r.url + '</td><td>' + r.kw + '</td>' +
+    '<td class="' + (r.title.length > 60 ? 'long' : '') + '">' + r.title + ' (' + r.title.length + ')</td>' +
+    '<td class="' + (r.meta.length > 160 ? 'long' : '') + '">' + r.meta + ' (' + r.meta.length + ')</td>' +
+    '<td>' + r.h1 + '</td></tr>').join('');
+  document.getElementById('out').style.display = '';
+}
+function csvText(){
+  const esc = v => '"' + String(v).replace(/"/g,'""') + '"';
+  return ['URL,Primary Keyword,Title,Meta Description,H1']
+    .concat(rows.map(r => [r.url, r.kw, r.title, r.meta, r.h1].map(esc).join(','))).join('\n');
+}
+function downloadCsv(){
+  if (!rows.length) { alert('Generate pages first.'); return; }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csvText()], {type:'text/csv'}));
+  a.download = 'programmatic-seo-pages.csv'; a.click();
+}
+function copyCsv(){
+  if (!rows.length) { alert('Generate pages first.'); return; }
+  navigator.clipboard && navigator.clipboard.writeText(csvText());
+  alert('CSV copied to clipboard.');
+}
+</script>
+</body>
+</html>
